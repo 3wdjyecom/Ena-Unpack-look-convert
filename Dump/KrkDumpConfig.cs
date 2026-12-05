@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+
+namespace Yoshino_USC
+{
+    internal sealed class KrkDumpConfig
+    {
+        public string DirectoryPath { get; init; } = string.Empty;
+        public string LoaderPath { get; init; } = string.Empty;
+        public string DllPath { get; init; } = string.Empty;
+        public string ConfigPath { get; init; } = string.Empty;
+        public string OutputDirectory { get; init; } = string.Empty;
+
+        public static KrkDumpConfig? Find()
+        {
+            try
+            {
+                string? configured = ToolPaths.ResolveKrkrdumpDirectory();
+                if (configured != null && TryLoadDirectory(configured, out KrkDumpConfig? configuredConfig))
+                    return configuredConfig;
+
+                foreach (string directory in CandidateDirectories())
+                {
+                    if (TryLoadDirectory(directory, out KrkDumpConfig? config))
+                        return config;
+                }
+            }
+            catch
+            {
+                // A missing or malformed folder should simply be reported as not found.
+            }
+
+            return null;
+        }
+
+        private static bool TryLoadDirectory(string directory, out KrkDumpConfig? config)
+        {
+            config = null;
+            if (!Directory.Exists(directory))
+                return false;
+
+            string loader = Path.Combine(directory, "KrkrDumpLoader.exe");
+            string dll = Path.Combine(directory, "KrkrDump.dll");
+            string? json = FindJson(directory);
+            if (!File.Exists(loader) || !File.Exists(dll) || json == null)
+                return false;
+
+            string outputDirectory = string.Empty;
+            try
+            {
+                outputDirectory = ReadOutputDirectory(json, directory);
+            }
+            catch
+            {
+                // Keep the folder usable even when the JSON is malformed.
+            }
+
+            config = new KrkDumpConfig
+            {
+                DirectoryPath = directory,
+                LoaderPath = loader,
+                DllPath = dll,
+                ConfigPath = json,
+                OutputDirectory = outputDirectory
+            };
+            return true;
+        }
+
+        public static string ReadOutputDirectory(string jsonPath, string baseDirectory)
+        {
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(jsonPath));
+            if (!document.RootElement.TryGetProperty("outputDirectory", out JsonElement value) ||
+                value.ValueKind != JsonValueKind.String)
+                return string.Empty;
+
+            string? path = value.GetString();
+            if (string.IsNullOrWhiteSpace(path))
+                return string.Empty;
+
+            path = Environment.ExpandEnvironmentVariables(path.Trim());
+            if (!Path.IsPathRooted(path))
+                path = Path.Combine(baseDirectory, path);
+            return Path.GetFullPath(path);
+        }
+
+        private static string? FindJson(string directory)
+        {
+            string preferred = Path.Combine(directory, "KrkrDump.json");
+            if (File.Exists(preferred))
+                return preferred;
+
+            preferred = Path.Combine(directory, "KrKrDump.json");
+            if (File.Exists(preferred))
+                return preferred;
+
+            foreach (string file in Directory.EnumerateFiles(directory, "*.json"))
+            {
+                string name = Path.GetFileName(file);
+                if (name.Contains("dump", StringComparison.OrdinalIgnoreCase))
+                    return file;
+            }
+
+            return null;
+        }
+
+        private static IEnumerable<string> CandidateDirectories()
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            string baseDirectory = AppContext.BaseDirectory;
+            for (int i = 0; i < 5; i++)
+            {
+                string path = Path.GetFullPath(Path.Combine(baseDirectory, MakeRelative(i), "krkrdump"));
+                if (seen.Add(path))
+                    yield return path;
+            }
+
+            string current = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "krkrdump"));
+            if (seen.Add(current))
+                yield return current;
+        }
+
+        private static string MakeRelative(int levels)
+        {
+            if (levels == 0)
+                return ".";
+            return string.Join(Path.DirectorySeparatorChar, new string[levels].Select(_ => ".."));
+        }
+    }
+}
