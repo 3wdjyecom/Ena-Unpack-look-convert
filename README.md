@@ -28,47 +28,6 @@
 - OGG / Opus：`Concentus.Oggfile` 托管解码，NAudio `WaveOutEvent` 播放
 - `FFmpeg` 只用于导出/格式转换
 
-## 界面预览
-
-功能区与提取界面：
-
-![功能区](docs/功能区.png)
-
-设置界面：
-
-![设置界面](docs/设置界面.png)
-
-TLG 模式：
-
-![TLG 界面预览](docs/界面预览.png)
-
-PIMG 模式：
-
-![PIMG 界面预览](docs/PIMG界面预览.png)
-
-视频预览：
-
-![视频预览](docs/视频预览.png)
-
-音频预览：
-
-![音频预览](docs/音频预览.png)
-
-抓取文件筛选与搜索：
-
-![文件筛选与搜索](docs/文件筛选与搜索.png)
-
-剧本预览：
-
-![剧本预览](docs/剧本预览.png)
-
-完成提示：
-
-![通知提示](docs/通知提示.png)
-
-## 使用方式
-
-双击 `发布\Ena ULC.exe`。
 
 ### TLG / PIMG / PNG
 
