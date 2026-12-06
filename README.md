@@ -420,5 +420,3 @@ app.manifest             默认管理员权限清单
 
 TLG 解码算法来自 KiriKiri 原始 TVP 实现（W.Dee）；
 PSB/PIMG 结构参考 FreeMote 与 yuzu-pimg 的公开实现。
-
-开源协议没想好，后续再说吧，只要不商业使用就行
