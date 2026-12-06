@@ -1447,6 +1447,8 @@ namespace Yoshino_USC
             int version = ++_loadVersion;
             _previewVersion++;
             StopMediaPlayback();
+
+            // 打开 AMV 前先问：画面里的黑色要不要当成透明
             SetBusy(true);
 
             string previousPlaceholder = PlaceholderText.Text;
@@ -1946,6 +1948,8 @@ namespace Yoshino_USC
             {
                 PreviewMedia.Stop();
                 PreviewMedia.Source = null;
+                // 让 Media Foundation 立刻释放解码器和缓冲，不然预览过大视频后内存一直挂着
+                PreviewMedia.Close();
             }
             catch
             {
