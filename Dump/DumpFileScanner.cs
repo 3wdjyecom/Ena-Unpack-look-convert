@@ -39,6 +39,21 @@ namespace Yoshino_USC
 
     internal static class DumpFileScanner
     {
+        /// <summary>文件分类。顺序与抓取页筛选框、一键归类生成的目录名一致。</summary>
+        public static readonly string[] Categories =
+        {
+            "图片",
+            "视频",
+            "音乐",
+            "语音（.opus）",
+            "脚本",
+            "TLG（立绘）",
+            "PIMG（CG）",
+            ".ks.scn（剧本）",
+            ".mtn SD图",
+            "其他"
+        };
+
         private static readonly Dictionary<string, int> CategoryOrder = new(StringComparer.Ordinal)
         {
             ["图片"] = 0,
@@ -52,6 +67,13 @@ namespace Yoshino_USC
             [".mtn SD图"] = 8,
             ["其他"] = 9
         };
+
+        /// <summary>按路径判断分类。</summary>
+        public static string CategoryFor(string path)
+        {
+            string fileName = Path.GetFileName(path);
+            return CategoryFor(fileName, Path.GetExtension(fileName).ToLowerInvariant());
+        }
 
         public static List<DumpFileItem> Scan(string root)
         {
@@ -120,6 +142,10 @@ namespace Yoshino_USC
 
         private static string CategoryFor(string fileName, string extension)
         {
+            // soundlist.csv 是音效/音乐清单，归到音乐而不是脚本
+            if (fileName.Equals("soundlist.csv", StringComparison.OrdinalIgnoreCase))
+                return "音乐";
+
             // ".ks.scn" is the complete suffix, not a ".ks" + ".scn" pair.
             if (fileName.EndsWith(".ks.scn", StringComparison.OrdinalIgnoreCase))
                 return ".ks.scn（剧本）";

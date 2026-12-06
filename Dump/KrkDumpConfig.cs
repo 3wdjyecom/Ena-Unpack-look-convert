@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Yoshino_USC
 {
@@ -44,8 +46,13 @@ namespace Yoshino_USC
 
             string loader = Path.Combine(directory, "KrkrDumpLoader.exe");
             string dll = Path.Combine(directory, "KrkrDump.dll");
+            if (!File.Exists(loader) || !File.Exists(dll))
+                return false;
+
             string? json = FindJson(directory);
-            if (!File.Exists(loader) || !File.Exists(dll) || json == null)
+            // krkrdump 目录缺少配置时自动补一份，输出目录指向应用目录
+            json ??= EnsureDefaultConfig(directory);
+            if (json == null)
                 return false;
 
             string outputDirectory = string.Empty;
@@ -104,6 +111,52 @@ namespace Yoshino_USC
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// 在 krkrdump 目录里生成一份默认的 KrkrDump.json。
+        /// 输出目录默认是应用目录下的 dump 文件夹（会自动创建），之后可以在设置页改。
+        /// </summary>
+        private static string? EnsureDefaultConfig(string directory)
+        {
+            string path = Path.Combine(directory, "KrkrDump.json");
+            try
+            {
+                Directory.CreateDirectory(directory);
+
+                string outputDirectory = Path.Combine(AppContext.BaseDirectory, "dump");
+                try
+                {
+                    Directory.CreateDirectory(outputDirectory);
+                }
+                catch
+                {
+                    // 目录建不出来也不影响写配置，用户后续可以在设置页改到别处
+                }
+
+                var root = new JsonObject
+                {
+                    ["loglevel"] = 1,
+                    ["enableExtract"] = true,
+                    ["outputDirectory"] = outputDirectory,
+                    ["rules"] = new JsonArray(
+                        "file://\\./.+?\\.xp3>(.+?\\..+$)",
+                        "archive://./(.+)",
+                        "arc://./(.+)",
+                        "bres://./(.+)"),
+                    ["includeExtensions"] = new JsonArray(),
+                    ["excludeExtensions"] = new JsonArray(".ogg"),
+                    ["decryptSimpleCrypt"] = true
+                };
+
+                var options = new JsonSerializerOptions { WriteIndented = true };
+                File.WriteAllText(path, root.ToJsonString(options), new UTF8Encoding(false));
+                return File.Exists(path) ? path : null;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private static IEnumerable<string> CandidateDirectories()
