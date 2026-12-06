@@ -160,6 +160,45 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- 危险操作按钮：红色，悬停/按下仍是红色系 -->
+        <Style x:Key="DangerButton" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="#D93A3A" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderBrush" Value="#B02C2C" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="ButtonBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="False" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="#C32F2F" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="#A82626" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid Background="White">
@@ -244,23 +283,43 @@
                                            TextWrapping="Wrap"
                                            MaxHeight="64"
                                            Margin="0,6,0,0" />
-                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
                                     <Button x:Name="OpenDumpFolderButton"
+                                            Grid.Row="0" Grid.Column="0"
                                             Content="打开输出文件夹"
-                                            Width="150" Height="32"
+                                            Height="32"
                                             FontSize="14"
                                             BorderThickness="1.25"
+                                            Margin="0,0,5,0"
                                             Style="{StaticResource FlatButton}"
                                             Click="OpenDumpFolderButton_Click" />
                                     <Button x:Name="OrganizeTachieButton"
+                                            Grid.Row="0" Grid.Column="1"
                                             Content="一键整理立绘"
-                                            Width="150" Height="32"
+                                            Height="32"
                                             FontSize="14"
                                             BorderThickness="1.25"
-                                            Margin="10,0,0,0"
+                                            Margin="5,0,0,0"
                                             Style="{StaticResource FlatButton}"
                                             Click="OrganizeTachieButton_Click" />
-                                </StackPanel>
+                                    <Button x:Name="OrganizeDumpFilesButton"
+                                            Grid.Row="1" Grid.ColumnSpan="2"
+                                            Content="一键归类全部文件"
+                                            Height="32"
+                                            FontSize="14"
+                                            BorderThickness="1.25"
+                                            Margin="0,8,0,0"
+                                            Style="{StaticResource FlatButton}"
+                                            Click="OrganizeDumpFilesButton_Click" />
+                                </Grid>
                                 <TextBlock Text="游戏程序"
                                            FontFamily="Microsoft YaHei"
                                            FontSize="12"
@@ -569,6 +628,8 @@
                                           MediaOpened="PreviewMedia_MediaOpened"
                                           MediaEnded="PreviewMedia_MediaEnded"
                                           MediaFailed="PreviewMedia_MediaFailed" />
+                            <Grid x:Name="PreviewSubtitleHost"
+                                  IsHitTestVisible="False" />
                             <StackPanel x:Name="AudioCard"
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Center"
@@ -727,6 +788,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
                                 <Button x:Name="PlayPauseButton"
@@ -780,8 +842,44 @@
                                                FontSize="13"
                                                Foreground="#555555" />
                                 </StackPanel>
+                                <StackPanel Grid.Column="3"
+                                            Orientation="Horizontal"
+                                            VerticalAlignment="Center"
+                                            Margin="8,0,0,0">
+                                    <Button x:Name="LoadSubtitleButton"
+                                            Content="字幕"
+                                            Width="54" Height="34"
+                                            FontSize="14"
+                                            BorderThickness="1.25"
+                                            Style="{StaticResource FlatButton}"
+                                            ToolTip="加载 LRC / SRT / VTT / ASS 字幕"
+                                            Click="LoadSubtitleButton_Click" />
+                                    <ComboBox x:Name="SubtitleAnimationCombo"
+                                              Width="96" Height="30"
+                                              Margin="6,0,0,0"
+                                              FontSize="12"
+                                              VerticalAlignment="Center"
+                                              Style="{StaticResource FlatComboBox}"
+                                              SelectionChanged="SubtitleAnimationCombo_SelectionChanged" />
+                                    <ComboBox x:Name="SubtitlePositionCombo"
+                                              Width="80" Height="30"
+                                              Margin="6,0,0,0"
+                                              FontSize="12"
+                                              VerticalAlignment="Center"
+                                              ToolTip="字幕停靠的角"
+                                              Style="{StaticResource FlatComboBox}"
+                                              SelectionChanged="SubtitlePositionCombo_SelectionChanged" />
+                                    <ComboBox x:Name="SubtitleLayoutCombo"
+                                              Width="96" Height="30"
+                                              Margin="6,0,0,0"
+                                              FontSize="12"
+                                              VerticalAlignment="Center"
+                                              ToolTip="一句里用 \n 换行时的两行排布"
+                                              Style="{StaticResource FlatComboBox}"
+                                              SelectionChanged="SubtitleLayoutCombo_SelectionChanged" />
+                                </StackPanel>
                                 <Button x:Name="FullscreenButton"
-                                        Grid.Column="3"
+                                        Grid.Column="4"
                                         Content="全屏"
                                         Width="58" Height="34"
                                         FontSize="14"
@@ -1251,12 +1349,14 @@
                 <!-- 设置 -->
                 <Canvas x:Name="SettingsView" Width="1694" Height="959" Visibility="Collapsed">
                     <Border Canvas.Left="120" Canvas.Top="148"
-                            Width="1450" Height="747"
+                            Width="1450" Height="800"
                             Background="White"
                             BorderBrush="{StaticResource InkBrush}"
                             BorderThickness="2"
                             SnapsToDevicePixels="True">
-                        <StackPanel Margin="30,26,30,26">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="30,26,30,26">
                             <TextBlock Text="设置"
                                        FontFamily="Microsoft YaHei"
                                        FontSize="30"
@@ -1471,6 +1571,24 @@
                                                 Style="{StaticResource FlatButton}"
                                                 Click="DownloadPsbButton_Click" />
                                     </Grid>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                                        <Button x:Name="ApplyToolPathsButton"
+                                                Content="确定"
+                                                Width="96" Height="34"
+                                                FontSize="14"
+                                                BorderThickness="1.25"
+                                                Style="{StaticResource FlatButton}"
+                                                Click="ApplyToolPathsButton_Click" />
+                                        <TextBlock x:Name="ToolPathStatusText"
+                                                   Text="修改工具路径后点「确定」写入 toolpaths.json。"
+                                                   FontFamily="Microsoft YaHei"
+                                                   FontSize="12"
+                                                   Foreground="#888888"
+                                                   VerticalAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   Margin="12,0,0,0" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
 
@@ -1493,7 +1611,52 @@
                                                Margin="0,6,0,0" />
                                 </StackPanel>
                             </Border>
+
+                            <Border Background="#FAFAFA"
+                                    BorderBrush="#E2E2E2"
+                                    BorderThickness="1"
+                                    Padding="24,18"
+                                    Margin="0,18,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="缓存"
+                                               FontFamily="Microsoft YaHei"
+                                               FontSize="18"
+                                               Foreground="{StaticResource InkBrush}" />
+                                    <TextBlock Text="媒体预览、剧本解析、AMV 转码会在程序目录下生成 .media_cache / .scn_cache / .amv_cache。清理只影响这些缓存，不会动抓取输出目录。"
+                                               FontFamily="Microsoft YaHei"
+                                               FontSize="12"
+                                               Foreground="#777777"
+                                               TextWrapping="Wrap"
+                                               LineHeight="19"
+                                               Margin="0,6,0,0" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                        <Button x:Name="ClearCacheButton"
+                                                Content="一键清空缓存"
+                                                Width="140" Height="34"
+                                                FontSize="13"
+                                                BorderThickness="1.25"
+                                                Style="{StaticResource DangerButton}"
+                                                Click="ClearCacheButton_Click" />
+                                        <Button x:Name="OpenProjectButton"
+                                                Content="项目开源"
+                                                Width="110" Height="34"
+                                                FontSize="13"
+                                                BorderThickness="1.25"
+                                                Margin="10,0,0,0"
+                                                Style="{StaticResource FlatButton}"
+                                                Click="OpenProjectButton_Click" />
+                                        <TextBlock x:Name="CacheSizeText"
+                                                   Text="当前缓存：—"
+                                                   FontFamily="Microsoft YaHei"
+                                                   FontSize="12"
+                                                   Foreground="#888888"
+                                                   VerticalAlignment="Center"
+                                                   Margin="12,0,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
+                        </ScrollViewer>
                     </Border>
 
                 </Canvas>
@@ -1875,6 +2038,8 @@
                           MediaOpened="FullscreenMedia_MediaOpened"
                           MediaEnded="FullscreenMedia_MediaEnded"
                           MediaFailed="FullscreenMedia_MediaFailed" />
+            <Grid x:Name="FullscreenSubtitleHost"
+                  IsHitTestVisible="False" />
             <Border VerticalAlignment="Bottom"
                     Height="64"
                     Background="#CC000000">

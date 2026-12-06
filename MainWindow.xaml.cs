@@ -64,6 +64,13 @@ namespace Yoshino_USC
         private string? _saveFilePath;
         private bool _suppressScriptLanguageChange;
         private CgDiffWindow? _cgDiffWindow;
+
+        private SubtitleTrack? _subtitleTrack;
+        private SubtitleOverlay? _previewSubtitle;
+        private SubtitleOverlay? _fullscreenSubtitle;
+        private SubtitleAnimation _subtitleAnimation = SubtitleAnimation.Fade;
+        private SubtitlePosition _subtitlePosition = SubtitlePosition.BottomLeft;
+        private SubtitleTwoLineLayout _subtitleLayout = SubtitleTwoLineLayout.SameSide;
         private IReadOnlyList<MtnImage>? _mtnImages;
         private IReadOnlyList<MtnMotionInfo>? _mtnMotions;
         private MtnImage? _selectedMtnImage;
@@ -115,12 +122,20 @@ namespace Yoshino_USC
             InitializeComponent();
             _initialPath = initialPath;
             ApplyTitleScrollSetting(ToolPaths.Current.ScrollWindowTitle);
+
+            _previewSubtitle = new SubtitleOverlay(PreviewSubtitleHost, 26, 36, 24, 760);
+            _fullscreenSubtitle = new SubtitleOverlay(FullscreenSubtitleHost, 38, 60, 46, 1100);
+
+            SubtitleAnimationCombo.ItemsSource = new[] { "淡入", "两侧滑入" };
+            SubtitleAnimationCombo.SelectedIndex = 0;
+            SubtitlePositionCombo.ItemsSource = new[] { "左上", "右上", "左下", "右下" };
+            SubtitlePositionCombo.SelectedIndex = 2;
+            SubtitleLayoutCombo.ItemsSource = new[] { "上下同侧", "上下对角" };
+            SubtitleLayoutCombo.SelectedIndex = 0;
             SetFormatOptions(new[] { "PNG" }, "PNG");
-            DumpCategoryCombo.ItemsSource = new[]
-            {
-                "全部", "图片", "视频", "音乐", "语音（.opus）", "脚本",
-                "TLG（立绘）", "PIMG（CG）", ".ks.scn（剧本）", ".mtn SD图", "其他"
-            };
+            DumpCategoryCombo.ItemsSource = new[] { "全部" }
+                .Concat(DumpFileScanner.Categories)
+                .ToArray();
             DumpCategoryCombo.SelectedIndex = 0;
             DumpFolderCombo.ItemsSource = new[] { AllFoldersLabel };
             DumpFolderCombo.SelectedIndex = 0;
@@ -595,6 +610,22 @@ namespace Yoshino_USC
                 SettingsPsbBox.Text = PsbScriptService.FindTool() ?? string.Empty;
 
             SettingsStatusText.Text = string.Empty;
+            ToolPathStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x88));
+            ToolPathStatusText.Text = "修改工具路径后点「确定」写入 toolpaths.json。";
+            UpdateCacheSizeText();
+        }
+
+        private void UpdateCacheSizeText()
+        {
+            try
+            {
+                long size = CacheCleaner.MeasureBytes();
+                CacheSizeText.Text = "当前缓存：" + CacheCleaner.FormatSize(size);
+            }
+            catch
+            {
+                CacheSizeText.Text = "当前缓存：—";
+            }
         }
 
         private void BrowseOutputButton_Click(object sender, RoutedEventArgs e)
@@ -666,6 +697,65 @@ namespace Yoshino_USC
                 dialog.InitialDirectory = Path.GetDirectoryName(SettingsPsbBox.Text);
             if (dialog.ShowDialog(this) == true)
                 SettingsPsbBox.Text = dialog.FileName;
+        }
+
+        private const string ProjectUrl = "https://github.com/3wdjyecom/Ena-Unpack-look-convert";
+
+        private void ApplyToolPathsButton_Click(object sender, RoutedEventArgs e)
+        {
+            var settings = new ToolPathSettings
+            {
+                KrkrdumpDirectory = SettingsKrkDumpBox.Text.Trim(),
+                FfmpegPath = SettingsFfmpegBox.Text.Trim(),
+                PsbDecompilePath = SettingsPsbBox.Text.Trim(),
+                ScrollWindowTitle = ScrollTitleCheckBox.IsChecked == true
+            };
+
+            string? invalid = ValidateToolPathInput(settings);
+            if (invalid != null)
+            {
+                ToolPathStatusText.Foreground = ErrorBrush;
+                ToolPathStatusText.Text = invalid;
+                return;
+            }
+
+            if (!ToolPaths.Save(settings, out string error))
+            {
+                ToolPathStatusText.Foreground = ErrorBrush;
+                ToolPathStatusText.Text = "保存失败：" + error;
+                return;
+            }
+
+            // 回填规范化后的值，让用户看到真正写进 json 的内容
+            SettingsKrkDumpBox.Text = ToolPaths.Current.KrkrdumpDirectory;
+            SettingsFfmpegBox.Text = ToolPaths.Current.FfmpegPath;
+            SettingsPsbBox.Text = ToolPaths.Current.PsbDecompilePath;
+
+            ToolPathStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0x18, 0x9B, 0x45));
+            ToolPathStatusText.Text = "已保存到：" + ToolPaths.SettingsPath;
+            ToastWindow.ShowToast("工具路径已保存", "已写入 toolpaths.json，重启后依然生效。", true);
+        }
+
+        private static string? ValidateToolPathInput(ToolPathSettings settings)
+        {
+            if (!string.IsNullOrWhiteSpace(settings.KrkrdumpDirectory) &&
+                !Directory.Exists(settings.KrkrdumpDirectory))
+                return "KrkrDump 目录不存在：" + settings.KrkrdumpDirectory;
+
+            if (!string.IsNullOrWhiteSpace(settings.FfmpegPath) &&
+                !File.Exists(settings.FfmpegPath))
+                return "ffmpeg.exe 不存在：" + settings.FfmpegPath;
+
+            if (!string.IsNullOrWhiteSpace(settings.PsbDecompilePath) &&
+                !File.Exists(settings.PsbDecompilePath))
+                return "PsbDecompile.exe 不存在：" + settings.PsbDecompilePath;
+
+            return null;
+        }
+
+        private void OpenProjectButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenExternalPage(ProjectUrl);
         }
 
         private void SaveSettingsButton_Click(object sender, RoutedEventArgs e)
@@ -1496,6 +1586,7 @@ namespace Yoshino_USC
             _loadVersion++;
             _previewVersion++;
             StopMediaPlayback();
+            ClearSubtitle();
 
             _mode = AssetMode.Video;
             _image = null;
@@ -1897,6 +1988,7 @@ namespace Yoshino_USC
             PreviewMedia.Visibility = Visibility.Collapsed;
             AudioCard.Visibility = Visibility.Collapsed;
             PlayerControls.Visibility = Visibility.Collapsed;
+            _previewSubtitle?.Reset();
             PreviewImage.Source = bitmap;
             PreviewImage.Visibility = Visibility.Visible;
             PlaceholderText.Visibility = Visibility.Collapsed;
@@ -2103,11 +2195,108 @@ namespace Yoshino_USC
                     position = TimeSpan.Zero;
                 SeekSlider.Value = Math.Min(position.TotalSeconds, SeekSlider.Maximum);
                 UpdatePlaybackTime(position);
+                if (_mode == AssetMode.Video)
+                    UpdateSubtitle(position);
             }
             catch
             {
                 // Position is not always readable while the media is opening.
             }
+        }
+
+        private void LoadSubtitleButton_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "加载字幕",
+                Filter = "字幕文件 (*.lrc;*.srt;*.vtt;*.ass;*.ssa)|*.lrc;*.srt;*.vtt;*.ass;*.ssa;*.txt|所有文件 (*.*)|*.*",
+                CheckFileExists = true,
+                Multiselect = false
+            };
+
+            if (!string.IsNullOrEmpty(_sourcePath))
+            {
+                string? directory = Path.GetDirectoryName(_sourcePath);
+                if (!string.IsNullOrEmpty(directory) && Directory.Exists(directory))
+                    dialog.InitialDirectory = directory;
+            }
+
+            if (dialog.ShowDialog(this) != true)
+                return;
+
+            try
+            {
+                SubtitleTrack track = SubtitleTrack.Load(dialog.FileName);
+                _subtitleTrack = track;
+                _previewSubtitle?.Reset();
+                _fullscreenSubtitle?.Reset();
+                UpdateSubtitle(CurrentSubtitlePosition());
+                ToastWindow.ShowToast("字幕已加载", $"{track.Name} · {track.Count} 条", true);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    this,
+                    "加载字幕失败。\n\n" + ex.Message,
+                    "字幕",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private void SubtitleAnimationCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            _subtitleAnimation = SubtitleAnimationCombo.SelectedIndex == 1
+                ? SubtitleAnimation.SlideFromSides
+                : SubtitleAnimation.Fade;
+            RefreshSubtitle();
+        }
+
+        private void SubtitlePositionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            _subtitlePosition = (SubtitlePosition)Math.Clamp(SubtitlePositionCombo.SelectedIndex, 0, 3);
+            RefreshSubtitle();
+        }
+
+        private void SubtitleLayoutCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            _subtitleLayout = SubtitleLayoutCombo.SelectedIndex == 1
+                ? SubtitleTwoLineLayout.Diagonal
+                : SubtitleTwoLineLayout.SameSide;
+            RefreshSubtitle();
+        }
+
+        private void RefreshSubtitle()
+        {
+            _previewSubtitle?.Reset();
+            _fullscreenSubtitle?.Reset();
+            UpdateSubtitle(CurrentSubtitlePosition());
+        }
+
+        private TimeSpan CurrentSubtitlePosition()
+        {
+            try
+            {
+                return _fullscreenActive ? FullscreenMedia.Position : PreviewMedia.Position;
+            }
+            catch
+            {
+                return TimeSpan.Zero;
+            }
+        }
+
+        private void UpdateSubtitle(TimeSpan position)
+        {
+            string? text = _subtitleTrack?.TextAt(position);
+            _previewSubtitle?.Update(text, _subtitleAnimation, _subtitlePosition, _subtitleLayout);
+            _fullscreenSubtitle?.Update(text, _subtitleAnimation, _subtitlePosition, _subtitleLayout);
+        }
+
+        private void ClearSubtitle()
+        {
+            _subtitleTrack = null;
+            _previewSubtitle?.Reset();
+            _fullscreenSubtitle?.Reset();
         }
 
         private void UpdatePlaybackTime(TimeSpan position)
@@ -2347,6 +2536,7 @@ namespace Yoshino_USC
                 TimeSpan position = FullscreenMedia.Position;
                 FullscreenSeekSlider.Value = Math.Min(position.TotalSeconds, FullscreenSeekSlider.Maximum);
                 SetFullscreenTime(position, _fullscreenDuration);
+                UpdateSubtitle(position);
             }
             catch
             {
@@ -2919,7 +3109,7 @@ namespace Yoshino_USC
                 }
 
                 IReadOnlyList<SequenceFrame> frames = CgDiffService.Compose(pimg, variants);
-                var cgWindow = new CgDiffWindow(frames) { Owner = this };
+                var cgWindow = new CgDiffWindow(pimg, variants, frames, pimgPath) { Owner = this };
                 _cgDiffWindow = cgWindow;
                 cgWindow.Closed += (_, _) => _cgDiffWindow = null;
                 cgWindow.Show();
@@ -2994,6 +3184,7 @@ namespace Yoshino_USC
             CgDiffButton.IsEnabled = !busy;
             ExportAllMtnButton.IsEnabled = !busy;
             OrganizeTachieButton.IsEnabled = !busy;
+            OrganizeDumpFilesButton.IsEnabled = !busy;
             BatchExportButton.IsEnabled = !busy;
             DifferentialPlayButton.IsEnabled = !busy;
             PlayMtnButton.IsEnabled = !busy;
@@ -3889,6 +4080,112 @@ namespace Yoshino_USC
             finally
             {
                 SetBusy(false);
+            }
+        }
+
+        private async void OrganizeDumpFilesButton_Click(object sender, RoutedEventArgs e)
+        {
+            string? root = _dumpOutputDirectory;
+            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+            {
+                ToastWindow.ShowToast("无法归类", "抓取输出目录尚未创建。", false);
+                return;
+            }
+
+            int count;
+            try
+            {
+                count = await Task.Run(() => DumpFileOrganizer.CountMovable(root));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "统计待归类文件失败。\n\n" + ex.Message,
+                    "一键归类全部文件", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            if (count == 0)
+            {
+                ToastWindow.ShowToast("没有需要归类的文件", "输出目录里的文件已经归类过了。", false);
+                return;
+            }
+
+            string folders = string.Join("、", DumpFileScanner.Categories.Select(DumpFileOrganizer.FolderNameFor));
+            MessageBoxResult confirm = MessageBox.Show(
+                this,
+                $"将把 {count} 个文件移动到输出目录下的分类文件夹：\n\n{folders}\n\n" +
+                "已经在分类文件夹和「立绘整理」里的文件会跳过。继续？",
+                "一键归类全部文件",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes)
+                return;
+
+            SetBusy(true);
+            try
+            {
+                DumpOrganizeResult result = await Task.Run(() => DumpFileOrganizer.Organize(root));
+                await RefreshDumpFilesAsync();
+
+                string detail = string.Join("、", result.Categories.Select(pair =>
+                    $"{DumpFileOrganizer.FolderNameFor(pair.Key)} {pair.Value}"));
+                ToastWindow.ShowToast(
+                    "归类完成",
+                    $"已移动 {result.FileCount} 个文件。\n{detail}",
+                    true);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    this,
+                    "归类失败。\n\n" + ex.Message,
+                    "一键归类全部文件",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        private void ClearCacheButton_Click(object sender, RoutedEventArgs e)
+        {
+            StopMediaPlayback();
+
+            long size = 0;
+            try { size = CacheCleaner.MeasureBytes(); } catch { }
+
+            string directories = string.Join("\n", CacheCleaner.Directories);
+            MessageBoxResult confirm = MessageBox.Show(
+                this,
+                $"将删除以下缓存目录里的全部文件：\n\n{directories}\n\n" +
+                $"当前占用 {CacheCleaner.FormatSize(size)}。删除后下次预览会重新生成。继续？",
+                "清理所有缓存",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No);
+            if (confirm != MessageBoxResult.Yes)
+                return;
+
+            try
+            {
+                CacheCleanResult result = CacheCleaner.Clear();
+                UpdateCacheSizeText();
+
+                string message = $"已删除 {result.FileCount} 个文件，释放 {CacheCleaner.FormatSize(result.Bytes)}。";
+                if (result.FailedCount > 0)
+                    message += $"\n{result.FailedCount} 个文件正在使用，未能删除。";
+                ToastWindow.ShowToast("缓存已清理", message, result.FailedCount == 0);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    this,
+                    "清理缓存失败。\n\n" + ex.Message,
+                    "清理所有缓存",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
             }
         }
 
