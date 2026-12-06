@@ -61,12 +61,20 @@
                            FontSize="13"
                            Foreground="#555555"
                            VerticalAlignment="Center" />
-                <TextBlock Text="点击左侧列表切换差分 · ←/→ 切换 · Esc 关闭"
+                <TextBlock Text="点击左侧列表切换差分 · ←/→ 切换 · Ctrl+S 导出 · Esc 关闭"
                            FontFamily="Microsoft YaHei"
                            FontSize="12"
                            Foreground="#999999"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center" />
+                <Button x:Name="ExportButton"
+                        Content="导出当前差分"
+                        Width="118" Height="32"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Margin="0,0,80,0"
+                        FontSize="13"
+                        Click="ExportButton_Click" />
                 <Button Content="关闭"
                         Width="72" Height="32"
                         HorizontalAlignment="Right"
