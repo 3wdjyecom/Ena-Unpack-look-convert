@@ -28,6 +28,47 @@
 - OGG / Opus：`Concentus.Oggfile` 托管解码，NAudio `WaveOutEvent` 播放
 - `FFmpeg` 只用于导出/格式转换
 
+## 界面预览
+
+功能区与提取界面：
+
+![功能区](docs/功能区.png)
+
+设置界面：
+
+![设置界面](docs/设置界面.png)
+
+TLG 模式：
+
+![TLG 界面预览](docs/界面预览.png)
+
+PIMG 模式：
+
+![PIMG 界面预览](docs/PIMG界面预览.png)
+
+视频预览：
+
+![视频预览](docs/视频预览.png)
+
+音频预览：
+
+![音频预览](docs/音频预览.png)
+
+抓取文件筛选与搜索：
+
+![文件筛选与搜索](docs/文件筛选与搜索.png)
+
+剧本预览：
+
+![剧本预览](docs/剧本预览.png)
+
+完成提示：
+
+![通知提示](docs/通知提示.png)
+
+## 使用方式
+
+双击 `发布\Ena ULC.exe`。
 
 ### TLG / PIMG / PNG
 
@@ -117,7 +158,9 @@ PNG 会保留透明通道；JPG 会铺白底；WEBP 与视频/音频转换依赖
    - 点击列表中的某一张才会切换，**不会自动播放**
    - 支持 ←/→ 切图，Esc 关闭
 
+CG 差分完整合成效果：
 
+![CG 差分](docs/CG差分.png)
 
 ### .ks.scn 剧本预览
 
