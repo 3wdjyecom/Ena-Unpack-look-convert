@@ -67,6 +67,14 @@
                            Foreground="#999999"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center" />
+                <Button x:Name="ExportAllButton"
+                        Content="导出全部差分…"
+                        Width="132" Height="32"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Margin="0,0,208,0"
+                        FontSize="13"
+                        Click="ExportAllButton_Click" />
                 <Button x:Name="ExportButton"
                         Content="导出当前差分"
                         Width="118" Height="32"

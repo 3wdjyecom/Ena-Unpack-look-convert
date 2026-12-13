@@ -30,6 +30,36 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+AlphaMovie (.amv) decoder
+-------------------------
+The .amv container parser and decoder in Amv/AmvDecoder.cs is a C# port of the
+open-source AlphaMovie plugin reimplementation by T.Imoto:
+
+  AlphaMovie: https://github.com/wamsoft/AlphaMovie
+  File ported: AlphaMovie.cpp
+  Author: T.Imoto <http://www.kaede-software.com>
+  License: follows the Kirikiri (krkr) license of the Kirikiri Z project
+           https://github.com/wamsoft/krkrz_dev
+
+That C++ implementation is itself an independent reimplementation of the
+original closed-source AlphaMovie.dll, derived from binary analysis. It is
+licensed the same way as the Kirikiri engine, and this port keeps the original
+copyright notice above.
+
+Ena ULC does NOT load, link against, or ship AlphaMovie.dll, the Kirikiri
+runtime, or any game executable. The .amv support is pure managed C# code that
+only needs the .NET base class library (zlib inflate comes from
+System.IO.Compression).
+
+Non-standard details reproduced by this port (a standard JPEG decoder cannot
+read .amv frames correctly):
+  * DC predictors are shared per Huffman table - one predictor for luma shared
+    by Y and A, one for chroma shared by Cb and Cr - and reset once per frame.
+  * The entropy stream is read big-endian with no 0xFF00 byte stuffing.
+  * Quantization tables are stored in natural (not zig-zag) order.
+  * IDCT is the integer libjpeg jpeg_idct_islow arithmetic.
+  * Blocks with no AC coefficients take the (DC * q >> 3) + 128 fast path.
+
 FreeMote / PsbDecompile
 ------------------------
 PsbDecompile.exe and its FreeMote dependencies are distributed with the

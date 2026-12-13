@@ -71,9 +71,13 @@ namespace Yoshino_USC
         private SubtitleAnimation _subtitleAnimation = SubtitleAnimation.Fade;
         private SubtitlePosition _subtitlePosition = SubtitlePosition.BottomLeft;
         private SubtitleTwoLineLayout _subtitleLayout = SubtitleTwoLineLayout.SameSide;
+
+        private SubtitleTrack? _lyricsTrack;
+        private LyricsOverlay? _lyricsOverlay;
         private IReadOnlyList<MtnImage>? _mtnImages;
         private IReadOnlyList<MtnMotionInfo>? _mtnMotions;
         private MtnImage? _selectedMtnImage;
+        private MtnAnimationView? _mtnAnimationView;
         private string? _sourcePath;
         private bool _busy;
         private int _loadVersion;
@@ -125,6 +129,7 @@ namespace Yoshino_USC
 
             _previewSubtitle = new SubtitleOverlay(PreviewSubtitleHost, 26, 36, 24, 760);
             _fullscreenSubtitle = new SubtitleOverlay(FullscreenSubtitleHost, 38, 60, 46, 1100);
+            _lyricsOverlay = new LyricsOverlay(LyricsHost, 900);
 
             SubtitleAnimationCombo.ItemsSource = new[] { "淡入", "两侧滑入" };
             SubtitleAnimationCombo.SelectedIndex = 0;
@@ -180,6 +185,7 @@ namespace Yoshino_USC
         private void MainWindow_Closed(object? sender, EventArgs e)
         {
             _titleScrollTimer?.Stop();
+            StopMtnAnimation();
             StopMediaPlayback();
             StopDumpWatcher();
             _watcherRetryTimer?.Stop();
@@ -242,7 +248,7 @@ namespace Yoshino_USC
                 AssetMode.Video => $"视频预览 - {fileName}",
                 AssetMode.Audio => $"音频预览 - {fileName}",
                 AssetMode.Script => $"剧本预览 - {fileName}",
-                _ => "Ena ULC"
+                    _ => "Ena ULC"
             });
         }
 
@@ -998,6 +1004,7 @@ namespace Yoshino_USC
                     return;
 
                 _mode = AssetMode.Mtn;
+                StopMtnAnimation();
                 _image = null;
                 _pimg = null;
                 _scriptDocument = null;
@@ -1091,180 +1098,67 @@ namespace Yoshino_USC
             SetWindowTitle($"MTN 预览 - {Path.GetFileName(_sourcePath ?? string.Empty)}");
         }
 
-        private async void MotionPlayButton_Click(object sender, RoutedEventArgs e)
+        private void MotionPlayButton_Click(object sender, RoutedEventArgs e)
         {
-            int motionIndex = MtnMotionCombo.SelectedIndex;
-            if (string.IsNullOrEmpty(_sourcePath) || _mtnMotions == null ||
-                motionIndex < 0 || motionIndex >= _mtnMotions.Count)
-                return;
-            MtnMotionInfo motion = _mtnMotions[motionIndex];
-
-            string? renderer = MtnMotionService.FindRenderer();
-            if (renderer == null)
-            {
-                ToastWindow.ShowToast(
-                    "缺少 MTN 渲染器",
-                    "未找到 textout\\MtnRender.exe，无法播放 MTN 动画。",
-                    false);
-                return;
-            }
-
-            MtnMotionInfo? baseMotion = null;
-            if (!motion.HasBackground && _mtnMotions != null)
-            {
-                baseMotion = _mtnMotions.FirstOrDefault(item =>
-                        item.HasBackground &&
-                        item.Name.EndsWith("A", StringComparison.OrdinalIgnoreCase))
-                    ?? _mtnMotions.FirstOrDefault(item => item.HasBackground);
-                if (string.Equals(baseMotion?.Name, motion.Name, StringComparison.OrdinalIgnoreCase))
-                    baseMotion = null;
-            }
-
-            int step = 1;
-            int frameCount = Math.Clamp(motion.LastTime, 1, 600);
-            string tempRoot = Path.Combine(
-                MediaTemp.DirectoryPath, "mtn_" + Guid.NewGuid().ToString("N"));
-            string overlayDirectory = Path.Combine(tempRoot, "overlay");
-            string baseDirectory = Path.Combine(tempRoot, "base");
-
-            SetBusy(true);
-            ShowConversionProgress(true);
-            ConversionProgressText.Text = baseMotion == null ? "渲染动画…" : "合成动画…";
-            try
-            {
-                string mtnPath = _sourcePath;
-                string motionName = motion.Name;
-                IReadOnlyList<string> files = Array.Empty<string>();
-                IReadOnlyList<string> baseFiles = Array.Empty<string>();
-                await Task.Run(() =>
-                {
-                    files = MtnMotionService.Render(
-                        renderer, mtnPath, overlayDirectory, motionName, step, frameCount);
-                    if (baseMotion != null)
-                    {
-                        baseFiles = MtnMotionService.Render(
-                            renderer, mtnPath, baseDirectory, baseMotion.Name, step, 1);
-                    }
-                });
-
-                BitmapSource? baseImage = baseMotion != null && baseFiles.Count > 0
-                    ? LoadSequenceImage(baseFiles[0])
-                    : null;
-                var frames = new List<SequenceFrame>(files.Count);
-                for (int i = 0; i < files.Count; i++)
-                {
-                    BitmapSource image = LoadSequenceImage(files[i]);
-                    if (baseImage != null)
-                        image = CompositeImages(baseImage, image);
-
-                    frames.Add(new SequenceFrame
-                    {
-                        Label = baseMotion == null
-                            ? $"{motionName}  {i + 1}/{files.Count}"
-                            : $"{baseMotion.Name} + {motionName}  {i + 1}/{files.Count}",
-                        Image = image
-                    });
-                }
-
-                new SequencePlayerWindow(frames, 1.0 / 24.0) { Owner = this }.Show();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    this,
-                    "MTN 动画渲染失败。\n\n" + ex.Message,
-                    "MTN 动画",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
-            }
-            finally
-            {
-                HideConversionProgress();
-                SetBusy(false);
-                try { Directory.Delete(tempRoot, true); } catch { }
-            }
+            StartMtnAnimation(false);
         }
 
-        private async void MotionSeriesButton_Click(object sender, RoutedEventArgs e)
+        private void MotionSeriesButton_Click(object sender, RoutedEventArgs e)
         {
-            if (string.IsNullOrEmpty(_sourcePath) || _mtnMotions == null)
+            StartMtnAnimation(true);
+        }
+
+        private void MtnMotionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_busy && _mode == AssetMode.Mtn &&
+                MtnMotionCombo.SelectedItem is MtnMotionInfo motion)
+                _mtnAnimationView?.SelectMotion(motion.Name);
+        }
+
+        private void StartMtnAnimation(bool useDefault)
+        {
+            if (_busy || _mode != AssetMode.Mtn || string.IsNullOrWhiteSpace(_sourcePath))
                 return;
 
-            string? renderer = MtnMotionService.FindRenderer();
-            if (renderer == null)
-            {
-                ToastWindow.ShowToast(
-                    "缺少 MTN 渲染器",
-                    "未找到 textout\\MtnRender.exe，无法播放 MTN 差分。",
-                    false);
-                return;
-            }
-
-            string? character = MtnMotionService.GetCharacterName(_sourcePath);
-            if (string.IsNullOrWhiteSpace(character))
-                return;
-
-            List<MtnMotionInfo> series = _mtnMotions
-                .Where(motion => motion.HasBackground &&
-                                 motion.Name.StartsWith(character, StringComparison.OrdinalIgnoreCase) &&
-                                 motion.Name.Length > character.Length)
-                .OrderBy(motion => motion.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            if (series.Count == 0)
-            {
-                ToastWindow.ShowToast("MTN 差分", "没有找到完整人物差分动作。", false);
-                return;
-            }
-
-            string tempRoot = Path.Combine(
-                MediaTemp.DirectoryPath, "mtn_series_" + Guid.NewGuid().ToString("N"));
+            MtnAnimationRenderer? renderer = null;
             SetBusy(true);
-            ShowConversionProgress(true);
-            ConversionProgressText.Text = "渲染差分…";
             try
             {
-                string mtnPath = _sourcePath;
-                var files = new List<(string Motion, string Path)>();
-                await Task.Run(() =>
+                if (_mtnAnimationView != null)
                 {
-                    for (int i = 0; i < series.Count; i++)
-                    {
-                        string directory = Path.Combine(tempRoot, i.ToString());
-                        int sampleTime = series[i].LastTime > 1 ? series[i].LastTime / 2 : 0;
-                        IReadOnlyList<string> rendered = MtnMotionService.Render(
-                            renderer, mtnPath, directory, series[i].Name, Math.Max(1, sampleTime), 1);
-                        if (rendered.Count > 0)
-                            files.Add((series[i].Name, rendered[0]));
-                    }
-                });
-
-                var frames = new List<SequenceFrame>(files.Count);
-                foreach ((string motion, string path) in files)
-                {
-                    frames.Add(new SequenceFrame
-                    {
-                        Label = motion,
-                        Image = LoadSequenceImage(path)
-                    });
+                    if (MtnMotionCombo.SelectedItem is MtnMotionInfo selected)
+                        _mtnAnimationView.SelectMotion(selected.Name);
+                    return;
                 }
 
-                new SequencePlayerWindow(frames, 1.0) { Owner = this }.Show();
+                renderer = MtnAnimationRenderer.Load(_sourcePath);
+                string initial = !useDefault && MtnMotionCombo.SelectedItem is MtnMotionInfo motion
+                    ? motion.Name : renderer.DefaultMotion;
+                var view = new MtnAnimationView(renderer, initial);
+                _mtnAnimationView = view;
+                MtnAnimationHost.Content = view;
+                MtnAnimationHost.Visibility = Visibility.Visible;
+                PreviewImage.Visibility = Visibility.Collapsed;
+                PreviewMedia.Visibility = Visibility.Collapsed;
+                PlaceholderText.Visibility = Visibility.Collapsed;
+                renderer = null; // The embedded view owns and disposes the renderer.
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
-                    this,
-                    "MTN 差分渲染失败。\n\n" + ex.Message,
-                    "MTN 差分",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
+                renderer?.Dispose();
+                StopMtnAnimation();
+                MessageBox.Show(this, "MTN 动画打开失败。\n\n" + ex.Message,
+                    "MTN 动画", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-            finally
-            {
-                HideConversionProgress();
-                SetBusy(false);
-                try { Directory.Delete(tempRoot, true); } catch { }
-            }
+            finally { SetBusy(false); }
+        }
+
+        private void StopMtnAnimation()
+        {
+            _mtnAnimationView?.Dispose();
+            _mtnAnimationView = null;
+            MtnAnimationHost.Content = null;
+            MtnAnimationHost.Visibility = Visibility.Collapsed;
         }
 
         private async void ExportAllMtnButton_Click(object sender, RoutedEventArgs e)
@@ -1604,6 +1498,7 @@ namespace Yoshino_USC
             AudioCard.Visibility = Visibility.Collapsed;
             PreviewMedia.Visibility = Visibility.Visible;
             PlayerControls.Visibility = Visibility.Visible;
+            SetSubtitleControlsVisible(true);
             FullscreenButton.Visibility = Visibility.Visible;
             PlaceholderText.Text = "正在载入视频…";
             PlaceholderText.Visibility = Visibility.Visible;
@@ -1693,7 +1588,11 @@ namespace Yoshino_USC
                 AudioFileName.ToolTip = Path.GetFileName(path);
                 AudioCard.Visibility = Visibility.Visible;
                 PlayerControls.Visibility = Visibility.Visible;
+                SetSubtitleControlsVisible(false);
                 FullscreenButton.Visibility = Visibility.Collapsed;
+
+                // 同目录同名 .lrc / .srt / .vtt 自动当作歌词挂上
+                TryAutoMountLyrics(path);
 
                 _audioPlayer = new AudioPreviewPlayer();
                 _audioPlayer.PlaybackStopped += AudioPlayer_PlaybackStopped;
@@ -1855,6 +1754,111 @@ namespace Yoshino_USC
             }
         }
 
+        private void ApplyLyrics(string path, bool showToast)
+        {
+            try
+            {
+                SubtitleTrack track = SubtitleTrack.Load(path);
+                _lyricsTrack = track;
+                _lyricsOverlay?.Reset();
+
+                LyricsHost.Visibility = Visibility.Visible;
+                // 有歌词时把音乐图标收起来，歌名挪到预览区顶部
+                AudioIconBorder.Visibility = Visibility.Collapsed;
+                AudioFileName.Visibility = Visibility.Collapsed;
+                AudioHintText.Visibility = Visibility.Collapsed;
+                LyricsTitleText.Text = AudioFileName.Text;
+                LyricsTitleText.ToolTip = AudioFileName.ToolTip;
+                LyricsTitleText.Visibility = Visibility.Visible;
+                AudioCard.VerticalAlignment = VerticalAlignment.Bottom;
+                AudioCard.Margin = new Thickness(0, 0, 0, 26);
+
+                UpdateLyrics(CurrentAudioPosition());
+                if (showToast)
+                    ToastWindow.ShowToast("歌词已挂载", $"{track.Name} · {track.Count} 行", true);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    this,
+                    "挂载歌词失败。\n\n" + ex.Message,
+                    "歌词",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        /// <summary>同目录下同名 .lrc / .srt / .vtt 自动挂载。</summary>
+        private void TryAutoMountLyrics(string audioPath)
+        {
+            try
+            {
+                string? directory = Path.GetDirectoryName(audioPath);
+                if (string.IsNullOrEmpty(directory))
+                    return;
+
+                string stem = Path.Combine(directory, Path.GetFileNameWithoutExtension(audioPath));
+                foreach (string extension in new[] { ".lrc", ".srt", ".vtt" })
+                {
+                    string candidate = stem + extension;
+                    if (File.Exists(candidate))
+                    {
+                        ApplyLyrics(candidate, showToast: false);
+                        return;
+                    }
+                }
+            }
+            catch
+            {
+                // 自动挂载失败就当没有歌词，不影响播放
+            }
+        }
+
+        private void ClearLyrics()
+        {
+            _lyricsTrack = null;
+            _lyricsOverlay?.Reset();
+            LyricsHost.Visibility = Visibility.Collapsed;
+            LyricsTitleText.Text = string.Empty;
+            LyricsTitleText.Visibility = Visibility.Collapsed;
+            AudioIconBorder.Visibility = Visibility.Visible;
+            AudioFileName.Visibility = Visibility.Visible;
+            AudioHintText.Visibility = Visibility.Visible;
+            AudioCard.VerticalAlignment = VerticalAlignment.Center;
+            AudioCard.Margin = new Thickness(0);
+        }
+
+        /// <summary>字幕的动画 / 位置 / 两行排布只对视频有意义，音频时先收起来。</summary>
+        private void SetSubtitleControlsVisible(bool visible)
+        {
+            Visibility state = visible ? Visibility.Visible : Visibility.Collapsed;
+            SubtitleAnimationCombo.Visibility = state;
+            SubtitlePositionCombo.Visibility = state;
+            SubtitleLayoutCombo.Visibility = state;
+        }
+
+        private TimeSpan CurrentAudioPosition()
+        {
+            try
+            {
+                return _audioPlayer?.Position ?? TimeSpan.Zero;
+            }
+            catch
+            {
+                return TimeSpan.Zero;
+            }
+        }
+
+        private void UpdateLyrics(TimeSpan position)
+        {
+            if (_lyricsTrack == null)
+                return;
+
+            string? text = _lyricsTrack.TextAt(position);
+            string? next = _lyricsTrack.NextTextAfter(position, text);
+            _lyricsOverlay?.Update(text, next);
+        }
+
         private void MountSoundListButton_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new OpenFileDialog
@@ -1983,6 +1987,7 @@ namespace Yoshino_USC
 
         private void ShowImagePreview(BitmapSource bitmap)
         {
+            StopMtnAnimation();
             ScriptPanel.Visibility = Visibility.Collapsed;
             TextPanel.Visibility = Visibility.Collapsed;
             PreviewMedia.Visibility = Visibility.Collapsed;
@@ -2016,6 +2021,7 @@ namespace Yoshino_USC
 
         private void StopMediaPlayback()
         {
+            StopMtnAnimation();
             _playbackTimer?.Stop();
             _fullscreenTimer?.Stop();
             StopTimeBlink();
@@ -2052,6 +2058,7 @@ namespace Yoshino_USC
             PreviewMedia.Opacity = 1;
             PlayerControls.Visibility = Visibility.Collapsed;
             AudioCard.Visibility = Visibility.Collapsed;
+            ClearLyrics();
             SeekSlider.Value = 0;
             SetPlaybackTime(TimeSpan.Zero, TimeSpan.Zero);
 
@@ -2197,6 +2204,8 @@ namespace Yoshino_USC
                 UpdatePlaybackTime(position);
                 if (_mode == AssetMode.Video)
                     UpdateSubtitle(position);
+                else if (_mode == AssetMode.Audio)
+                    UpdateLyrics(position);
             }
             catch
             {
@@ -2206,10 +2215,13 @@ namespace Yoshino_USC
 
         private void LoadSubtitleButton_Click(object sender, RoutedEventArgs e)
         {
+            // 音频走歌词、视频走字幕，入口统一成工具条上这一个按钮
+            bool audioMode = _mode == AssetMode.Audio;
+
             var dialog = new OpenFileDialog
             {
-                Title = "加载字幕",
-                Filter = "字幕文件 (*.lrc;*.srt;*.vtt;*.ass;*.ssa)|*.lrc;*.srt;*.vtt;*.ass;*.ssa;*.txt|所有文件 (*.*)|*.*",
+                Title = audioMode ? "挂载歌词 / 字幕" : "加载字幕",
+                Filter = "歌词字幕 (*.lrc;*.srt;*.vtt;*.ass;*.ssa)|*.lrc;*.srt;*.vtt;*.ass;*.ssa;*.txt|所有文件 (*.*)|*.*",
                 CheckFileExists = true,
                 Multiselect = false
             };
@@ -2223,6 +2235,12 @@ namespace Yoshino_USC
 
             if (dialog.ShowDialog(this) != true)
                 return;
+
+            if (audioMode)
+            {
+                ApplyLyrics(dialog.FileName, showToast: true);
+                return;
+            }
 
             try
             {
@@ -2564,6 +2582,38 @@ namespace Yoshino_USC
                 TogglePlayback();
                 e.Handled = true;
             }
+            else if (_currentView == MainView.Extract && _mode == AssetMode.Mtn &&
+                     _mtnAnimationView != null && !IsTextEntryFocused() &&
+                     !IsMtnComboDropDownOpen() &&
+                     _mtnAnimationView.HandleKey(e.Key, Keyboard.Modifiers))
+            {
+                e.Handled = true;
+            }
+            else if (!_busy && _currentView == MainView.Extract && _mode == AssetMode.Mtn &&
+                     _mtnAnimationView == null && _mtnImages?.Count > 0 &&
+                     !IsTextEntryFocused() && !IsMtnComboDropDownOpen() &&
+                     Keyboard.Modifiers == ModifierKeys.None &&
+                     e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.PageUp or Key.PageDown)
+            {
+                int delta = e.Key is Key.Left or Key.Up or Key.PageUp ? -1 : 1;
+                MtnList.SelectedIndex = Math.Clamp(MtnList.SelectedIndex + delta, 0, _mtnImages.Count - 1);
+                MtnList.ScrollIntoView(MtnList.SelectedItem);
+                e.Handled = true;
+            }
+        }
+
+        private static bool IsMtnComboDropDownOpen()
+        {
+            DependencyObject? node = Keyboard.FocusedElement as DependencyObject;
+            while (node != null)
+            {
+                if (node is ComboBox combo && combo.IsDropDownOpen) return true;
+                if (node is System.Windows.Media.Visual || node is System.Windows.Media.Media3D.Visual3D)
+                    node = VisualTreeHelper.GetParent(node);
+                else
+                    node = LogicalTreeHelper.GetParent(node);
+            }
+            return false;
         }
 
         private static bool IsTextEntryFocused()
@@ -3543,10 +3593,13 @@ namespace Yoshino_USC
             if (_mtnImages == null || _mtnImages.Count == 0)
                 return;
 
-            var frames = _mtnImages
-                .Select(image => new SequenceFrame { Label = image.RelativePath, Image = image.Image })
-                .ToList();
-            new SequencePlayerWindow(frames) { Owner = this }.Show();
+            StopMtnAnimation();
+            if (MtnList.SelectedIndex < 0) MtnList.SelectedIndex = 0;
+            if (MtnList.SelectedItem is MtnImage image)
+            {
+                _bitmap = image.Image;
+                ShowImagePreview(image.Image);
+            }
         }
 
         private static bool IsBatchImageFile(string path)
@@ -3594,23 +3647,6 @@ namespace Yoshino_USC
             bitmap.EndInit();
             bitmap.Freeze();
             return bitmap;
-        }
-
-        private static BitmapSource CompositeImages(BitmapSource baseImage, BitmapSource overlay)
-        {
-            int width = Math.Max(baseImage.PixelWidth, overlay.PixelWidth);
-            int height = Math.Max(baseImage.PixelHeight, overlay.PixelHeight);
-            var visual = new DrawingVisual();
-            using (DrawingContext context = visual.RenderOpen())
-            {
-                context.DrawImage(baseImage, new Rect(0, 0, baseImage.PixelWidth, baseImage.PixelHeight));
-                context.DrawImage(overlay, new Rect(0, 0, overlay.PixelWidth, overlay.PixelHeight));
-            }
-
-            var result = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-            result.Render(visual);
-            result.Freeze();
-            return result;
         }
 
         private static IReadOnlyList<LanguageChoice> BuildLanguageChoices(ScriptDocument? script)
@@ -4037,17 +4073,28 @@ namespace Yoshino_USC
                 return;
             }
 
-            string[] standFiles = Directory.GetFiles(root, "*.stand", SearchOption.TopDirectoryOnly);
-            if (standFiles.Length == 0)
+            IReadOnlyList<string> characters;
+            try
             {
-                ToastWindow.ShowToast("没有找到立绘", "输出目录中没有 .stand 人物文件。", false);
+                characters = await Task.Run(() => TachieOrganizer.FindCharacters(root));
+            }
+            catch (Exception ex)
+            {
+                ToastWindow.ShowToast("无法整理立绘", ex.Message, false);
+                return;
+            }
+
+            if (characters.Count == 0)
+            {
+                ToastWindow.ShowToast("没有找到立绘", "输出目录（含子目录）里没有 .stand 人物文件。", false);
                 return;
             }
 
             string organizeRoot = Path.Combine(root, "立绘整理");
             MessageBoxResult confirm = MessageBox.Show(
                 this,
-                $"将识别 {standFiles.Length} 个人物，把同名 TLG、sinfo、psd、stand 文件移动到：\n\n{organizeRoot}\\人物名\\\n\n继续整理？",
+                $"将识别 {characters.Count} 个人物（会扫描输出目录的所有子目录），\n" +
+                $"把同名 TLG、sinfo、psd、stand 文件移动到：\n\n{organizeRoot}\\人物名\\\n\n继续整理？",
                 "一键整理立绘",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
@@ -4059,12 +4106,25 @@ namespace Yoshino_USC
             {
                 TachieOrganizeResult result = await Task.Run(() => TachieOrganizer.Organize(root));
                 await RefreshDumpFilesAsync();
+                if (result.AlreadyOrganized)
+                {
+                    ToastWindow.ShowToast(
+                        "立绘已整理",
+                        $"识别到 {result.CharacterCount} 个人物，文件都已经在 {DumpFileOrganizer.TachieFolderName} 里了，不需要再移动。",
+                        true);
+                    ShellOperations.OpenFolder(result.OutputRoot, out _);
+                    return;
+                }
+
                 string names = string.Join("、", result.Characters.Take(8));
                 if (result.Characters.Count > 8)
                     names += " 等";
+                string skipped = result.SkippedCount > 0
+                    ? $"\n另有 {result.SkippedCount} 个文件本来就在正确位置，已跳过。"
+                    : string.Empty;
                 ToastWindow.ShowToast(
                     "立绘整理完成",
-                    $"已整理 {result.CharacterCount} 个人物，共移动 {result.FileCount} 个文件。\n{names}",
+                    $"已整理 {result.CharacterCount} 个人物，共移动 {result.FileCount} 个文件。{skipped}\n{names}",
                     true);
                 ShellOperations.OpenFolder(result.OutputRoot, out _);
             }

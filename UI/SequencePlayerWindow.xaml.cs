@@ -7,12 +7,6 @@ using System.Windows.Threading;
 
 namespace Yoshino_USC
 {
-    internal sealed class SequenceFrame
-    {
-        public string Label { get; init; } = string.Empty;
-        public BitmapSource Image { get; init; } = null!;
-    }
-
     public partial class SequencePlayerWindow : Window
     {
         private readonly IReadOnlyList<SequenceFrame> _frames;

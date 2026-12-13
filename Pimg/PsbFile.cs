@@ -31,6 +31,11 @@ namespace Yoshino_USC
                 data[0] != (byte)'P' || data[1] != (byte)'S' || data[2] != (byte)'B' || data[3] != 0)
                 throw new InvalidDataException("不是有效的 PSB/PIMG 文件。");
 
+            ushort version = ReadUInt16(4);
+            if (version < 2)
+                throw new NotSupportedException(
+                    $"当前只支持 PSB v2 及以上名称表格式；此文件是 PSB v{version}。PSB v1 使用不同的名称表与对象布局。");
+
             ushort encrypt = ReadUInt16(6);
             if (encrypt != 0)
                 throw new NotSupportedException("这个 PIMG 使用了加密，当前版本暂不支持。");
@@ -268,7 +273,13 @@ namespace Yoshino_USC
             if (index < 0 || index >= _str3.Length)
                 throw new InvalidDataException("PIMG 名称索引超出范围。");
 
-            var builder = new StringBuilder();
+            // PSB's name tables encode UTF-8 bytes in a prefix/delta trie.
+            // Walking from the leaf toward the root yields the encoded bytes
+            // in reverse order; these are not Unicode code points.  Building a
+            // StringBuilder by casting each byte to char makes Japanese names
+            // mojibake (e.g. SD001 source keys), which then breaks MTN texture
+            // lookups and any asset whose filenames use non-ASCII characters.
+            var bytes = new List<byte>();
             int a = _str3[index];
             if (a < 0 || a >= _str2.Length)
                 throw new InvalidDataException("PIMG 名称表损坏。");
@@ -285,13 +296,17 @@ namespace Yoshino_USC
                     throw new InvalidDataException("PIMG 名称表损坏。");
 
                 int d = _str1[c];
-                int ch = b - d;
+                int value = b - d;
+                if (value < 0 || value > byte.MaxValue)
+                    throw new InvalidDataException("PIMG 名称字节值无效。");
                 b = c;
-                builder.Insert(0, (char)ch);
+                bytes.Add((byte)value);
                 if (b == 0)
                     break;
             }
-            return builder.ToString();
+
+            bytes.Reverse();
+            return Encoding.UTF8.GetString(bytes.ToArray());
         }
 
         private long ReadUnsigned(int offset, int count)

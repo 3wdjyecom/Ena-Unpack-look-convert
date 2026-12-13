@@ -109,6 +109,69 @@ namespace Yoshino_USC
             }
         }
 
+        /// <summary>把全部差分（各自的底图 + 该图层）按原始分辨率导出到一个文件夹，便于逐张比对。</summary>
+        private async void ExportAllButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_variants.Count == 0)
+                return;
+
+            var dialog = new OpenFolderDialog
+            {
+                Title = "选择全部差分的导出目录",
+                Multiselect = false
+            };
+            if (!string.IsNullOrEmpty(_pimgPath))
+                dialog.InitialDirectory = Path.GetDirectoryName(_pimgPath);
+            if (dialog.ShowDialog(this) != true)
+                return;
+
+            string directory = dialog.FolderName;
+            Cursor = Cursors.Wait;
+            ExportAllButton.IsEnabled = false;
+            ExportButton.IsEnabled = false;
+            try
+            {
+                int count = 0;
+                PimgFile pimg = _pimg;
+                IReadOnlyList<CgDiffVariant> variants = _variants;
+                for (int i = 0; i < variants.Count; i++)
+                {
+                    StatusText.Text = $"正在导出 {i + 1} / {variants.Count} …";
+                    CgDiffVariant variant = variants[i];
+                    string name = SanitizeFileName(variant.Name);
+                    if (string.IsNullOrWhiteSpace(name))
+                        name = $"cg_diff_{i + 1}";
+                    string path = Path.Combine(directory, $"{i + 1:D2}_{name}.png");
+
+                    // WPF 绘制对象与窗口同属 UI 线程，这里不切到后台线程，
+                    // 每张之间让出一次消息循环保持窗口可响应。
+                    var image = CgDiffService.ComposeFull(pimg, variant);
+                    ImageExporter.Save(image, path, "PNG");
+                    count++;
+                    await System.Windows.Threading.Dispatcher.Yield(
+                        System.Windows.Threading.DispatcherPriority.Background);
+                }
+
+                StatusText.Text = $"已导出 {count} 张差分到：{directory}";
+                ToastWindow.ShowToast("差分已全部导出", $"{count} 张 PNG 已保存到：\n{directory}", true);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    this,
+                    "导出全部差分失败。\n\n" + ex.Message,
+                    "CG 差分",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            finally
+            {
+                Cursor = null;
+                ExportAllButton.IsEnabled = true;
+                UpdateExportButton();
+            }
+        }
+
         private static string SanitizeFileName(string name)
         {
             string result = name.Trim();

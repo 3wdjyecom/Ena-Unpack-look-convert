@@ -39,6 +39,7 @@ MODIFICATION_POLICY.md
 README.md
 THIRD-PARTY-NOTICES.txt
 原理解析.md
+交接说明.md
 App.xaml
 App.xaml.cs
 AssemblyInfo.cs

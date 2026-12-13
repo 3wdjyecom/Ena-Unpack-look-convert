@@ -14,7 +14,7 @@
 - **KiriKiri AMV（AJPM / AlphaMovie）**：内置 C# 解码器，打开 `.amv` 后解码为缓存 MP4，再使用现有视频预览区播放；首次打开需要等待解码和 FFmpeg 编码。
 - **MTN / SD 图片预览与导出**：从 `.mtn`（PSB Motion）中读取全部 `source` 源贴图，在预览区浏览并导出为 PNG。
 - **勾选批量导出**：文件前可勾选，支持全选和批量转换导出。
-- **一键整理立绘**：按 `.stand` 识别同一人物，把 TLG、sinfo、psd、stand 归入 `立绘整理\人物名`。
+- **一键整理立绘**：递归扫描输出目录（分类子目录也算），按 `.stand` 识别同一人物，把 TLG、sinfo、psd、stand 归入 `立绘整理\人物名`；重复执行安全。
 - **游戏内存抓取**：选择游戏 EXE 后通过 KrkrDump 启动（等同拖入 Loader），检测 KrkrDump 进程状态，显示游戏进程及 CPU/内存占用。
 - **功能区导航**：顶部提供 **提取 / 存档解析 / 设置** 三个功能区。
 - **设置**：可修改 KrkrDump 抓取输出目录，并同步写回 `KrkrDump.json`；也可手动指定 KrkrDump、FFmpeg、PsbDecompile 路径，以及开关任务栏标题滚动。
@@ -124,18 +124,19 @@ PNG 会保留透明通道；JPG 会铺白底；WEBP 与视频/音频转换依赖
 4. 在 **转换为** 中选择 PNG/JPG/BMP/WEBP 后点击 **确定**，可导出当前预览图片。
 5. 点击 **全部导出** 可选择目录，按 `source` 原有结构批量导出全部图片，例如 `logo/icon/icon1.png`。
 6. MTN 面板中的动作下拉框会列出 `object.<角色>.motion` 中的动作；默认优先选择带完整背景/身体的角色差分动作。
-7. 点击 **动画**，通过 `textout\MtnRender.exe` 渲染动作帧并打开 **24 fps** 播放窗口。
-8. 完整动作会绘制该动作 `layer` 树中的全部图层；若选择的动作只有表情/局部图层，会自动以完整基础动作作为底层，再叠加当前动作，得到完整人物 + 背景效果。
-9. 点击 **差分**，会把 `SD603A` 到 `SD603M` 等完整角色差分逐个渲染并循环播放，每帧都是完整图层。
-10. 动作播放窗口支持空格暂停、左右方向键切帧、Esc 关闭、循环播放和 24/12 fps 切换。
+7. 点击 **动画渲染**，直接在右侧预览区播放，不另开窗口；默认关闭循环，完整播放一遍后停在最后一帧。
+8. 支持完整层级、源图原点、裁剪、关键帧保持/三次贝塞尔插值、嵌套动作、首段与循环段；时间单位为 60 fps，可选 60/30 fps 显示和导出。局部效果保留透明度，不猜测叠加底图。
+9. **← / ↑ / PageUp** 上一个动作，**→ / ↓ / PageDown** 下一个动作；到列表两端停止，不自动绕回。**Shift+←/→** 暂停并逐帧，**空格**暂停/继续，**Esc**暂停或取消导出。预览区有上一张/下一张按钮。切到「图片」后同样用方向键切换源图。
+10. 预览区下方展开 **导出设置与动作巡览**，保留 **导出当前 PNG**（透明）和 **导出动画 MP4**（透明区域黑色），支持一遍、首段一次加三次循环或指定时长。巡览按动作列表原序播放，不是游戏剧情顺序；默认关闭。切换文件/源图时停止播放、取消进行中的导出并释放渲染器。
+11. 样本 `sd001.mtn` 的画布为 1500×900，29 个动作，其中包括独立效果及遗留引用。文件不包含录像中所有动作的全局切换时间表，因此不会假称能自动复原整段游戏演出。遇到缺失引用、网格或自定义层序会提示能力限制。
 
 **控制文件**
 
 - `envinit.tjs` 中的 `motions` 表定义 `sd603a` 等素材到 `SD603.mtn` / 动作名的映射。
 - `cglist.csv` 的 `thum_SD603` 行列出 `SD603A` 到 `SD603M` 的完整 CG 差分动作。
 - `.mtn` 本身是 PSB Motion 文件，内部 `object.<角色>.motion.<动作>` 的 `layer` 与 `frameList` 控制图层拼接、坐标、缩放、透明度、遮罩和帧时间。
-- 工具通过 FreeMote 的 `MtnPainter`（封装为 `textout\MtnRender.exe`）按动作时间渲染实际合成画面。
-- MTN 动画播放需要 `textout\MtnRender.exe`；当前工作区已提供，移动程序时请一起保留 `textout` 文件夹。
+- 动画通过 `MtnAnimationRenderer` 在 WPF 中直接解析绘制，不依赖游戏 DLL、FreeMote 或旧外部渲染器；只有 MP4 编码需要 FFmpeg。
+- 当前实现覆盖本次 SD001 样本所需的二维动画；不是完整 E-mote 引擎，网格、粒子、脚本事件、复杂自定义层序尚未实现。
 
 ### CG 差分 / MTN 图片序列播放
 
@@ -265,7 +266,7 @@ AMV 的 alpha 信息在 MP4 预览中不会保留，预览画面按普通视频�
 ### 一键整理立绘
 
 1. 点击左侧 **一键整理立绘**。
-2. 工具以 `.stand` 文件名为人物名，识别同一人物的 TLG、`.sinfo`、`.psd`、`.stand` 文件。
+2. 工具**递归扫描整个抓取目录**（含 `其他\`、`TLG（立绘）\` 等子目录），以 `.stand` 文件名为人物名，识别同一人物的 TLG、`.sinfo`、`.psd`、`.stand` 文件。已经归类、已经整理过的情况都能直接再跑。
 3. 在抓取目录下创建 `立绘整理\人物名\`，把对应文件移动进去。
 4. 文件列表支持 **文件夹** 筛选，可进入 `立绘整理\人物名` 查看其中的 TLG 并双击预览。
 
@@ -371,8 +372,8 @@ dotnet publish "Yoshino USC.csproj" -c Release -r win-x64 --self-contained false
 - `.ks.scn` 已使用 `PsbDecompile` 实际反编译，成功从 `texts` 提取并显示 1542 句对话。
 - `.mtn` 解包实测：`m2logo.mtn` 导出 38 张 PNG；`title_bg.mtn` 导出 14 张 PNG，包含 2028×1433 大图。
 - `.mtn` 的 SD603 样本共 **45 张图片**，与 `示例文件\SD603#*.png` 参考图 **逐像素完全一致**；已修正无调色板 32 位图的 BGRA 通道顺序。
-- MTN 动作渲染已实测：`SD603G` 的动作画面会随时间变化，并由 `textout\MtnRender.exe` 合成输出，与示例视频中的角色/背景构图一致。
-- MTN 动画默认按 **24 fps** 渲染；完整动作绘制全部图层，局部动作会自动叠加完整基础动作。
+- MTN 动画已替换为纯 C# 实现：对 SD001 全部 29 个动作生成关键帧测试；呛咳动画导出验证为 1500×900、60 fps、180 帧、3 秒。
+- 对照用户游戏录像抽取 8 个时间点，核对动作与构图；不宣称与游戏输出逐像素一致，也不猜测录像的动作切换时间表。
 - `.mtn` 的动作列表成功解析出 35 个动作（Fase、Gnene2、Gude、SD603A 等）；**差分** 按钮可播放 `SD603A`→`SD603M` 完整差分。
 - 游戏启动已改为 ShellExecute（等同拖入），并通过 ShellExecute 打开输出目录。
 - 顶部三大功能区、KrkrDump/游戏进程监控、CPU/内存刷新、设置同步 JSON 已完成。
@@ -398,9 +399,10 @@ Media/ImageExporter.cs   PNG/JPG/BMP/WEBP 导出
 Media/MediaTemp.cs       可写的临时缓存目录
 Script/PsbScriptService.cs  调用 PsbDecompile、解析 texts 对话与反编译代码
 Text/TextPreviewService.cs   TJS/SLI/CSV/TXT 文本识别与只读预览
-textout/MtnRender.exe    FreeMote MtnPainter 动作帧渲染器
 Mtn/MtnDecoder.cs        MTN source 贴图、RL 解压与 PNG 导出
-Mtn/MtnMotionService.cs  动作列表、MtnRender 调用与帧渲染
+Mtn/MtnMotionService.cs  动作列表元数据
+Mtn/MtnAnimationRenderer.cs  纯托管时间线与二维渲染
+UI/MtnAnimationView.xaml(.cs)  主预览区内嵌播放、动作切换及 PNG/MP4 导出
 UI/SequencePlayerWindow.xaml  CG 差分 / MTN 图片播放窗口
 Dump/KrkDumpConfig.cs    定位 KrkrDump、读取 JSON 输出目录
 Dump/DumpFileScanner.cs  抓取文件分类与扫描
@@ -420,3 +422,5 @@ app.manifest             默认管理员权限清单
 
 TLG 解码算法来自 KiriKiri 原始 TVP 实现（W.Dee）；
 PSB/PIMG 结构参考 FreeMote 与 yuzu-pimg 的公开实现。
+
+开源协议没想好，后续再说吧，只要不商业使用就行

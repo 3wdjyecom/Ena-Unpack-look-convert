@@ -618,7 +618,11 @@
                                    Stretch="Uniform"
                                    Visibility="Collapsed"
                                    RenderOptions.BitmapScalingMode="HighQuality" />
-                            <MediaElement x:Name="PreviewMedia"
+                            <ContentControl x:Name="MtnAnimationHost"
+                                            Visibility="Collapsed"
+                                            HorizontalContentAlignment="Stretch"
+                                            VerticalContentAlignment="Stretch" />
+                             <MediaElement x:Name="PreviewMedia"
                                           Stretch="Uniform"
                                           LoadedBehavior="Manual"
                                           UnloadedBehavior="Manual"
@@ -634,7 +638,7 @@
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Center"
                                         Visibility="Collapsed">
-                                <Border Width="102" Height="102"
+                                <Border x:Name="AudioIconBorder" Width="102" Height="102"
                                         BorderBrush="{StaticResource InkBrush}"
                                         BorderThickness="2"
                                         CornerRadius="51"
@@ -655,7 +659,8 @@
                                            TextWrapping="Wrap"
                                            Width="420"
                                            Margin="0,16,0,0" />
-                                <TextBlock Text="MP3 / OGG / Opus 音频预览"
+                                <TextBlock x:Name="AudioHintText"
+                                           Text="MP3 / OGG / Opus 音频预览"
                                            FontFamily="Microsoft YaHei"
                                            FontSize="13"
                                            Foreground="#888888"
@@ -681,6 +686,25 @@
                                            HorizontalAlignment="Center"
                                            Margin="0,6,0,0" />
                             </StackPanel>
+
+                            <Grid x:Name="LyricsHost"
+                                  IsHitTestVisible="False"
+                                  Visibility="Collapsed"
+                                  Margin="60,60,60,24" />
+
+                            <TextBlock x:Name="LyricsTitleText"
+                                       Text=""
+                                       Visibility="Collapsed"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Top"
+                                       Margin="40,26,40,0"
+                                       MaxWidth="820"
+                                       FontFamily="Microsoft YaHei"
+                                       FontSize="22"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource InkBrush}"
+                                       TextAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
 
                             <Grid x:Name="ScriptPanel"
                                   Background="White"
@@ -777,12 +801,16 @@
 
                         <Border x:Name="PlayerControls"
                                 Grid.Row="1"
-                                Height="54"
+                                Height="84"
                                 Background="White"
                                 BorderBrush="#DDDDDD"
                                 BorderThickness="0,1,0,0"
                                 Visibility="Collapsed">
                             <Grid Margin="10,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -792,6 +820,8 @@
                                 </Grid.ColumnDefinitions>
 
                                 <Button x:Name="PlayPauseButton"
+                                        Grid.Row="1"
+                                        VerticalAlignment="Center"
                                         Content="播放"
                                         Width="58" Height="34"
                                         FontSize="14"
@@ -799,6 +829,7 @@
                                         Style="{StaticResource FlatButton}"
                                         Click="PlayPauseButton_Click" />
                                 <Slider x:Name="SeekSlider"
+                                        Grid.Row="1"
                                         Grid.Column="1"
                                         Margin="12,0,12,0"
                                         Minimum="0"
@@ -807,7 +838,8 @@
                                         VerticalAlignment="Center"
                                         PreviewMouseLeftButtonDown="SeekSlider_PreviewMouseLeftButtonDown"
                                         PreviewMouseLeftButtonUp="SeekSlider_PreviewMouseLeftButtonUp" />
-                                <StackPanel Grid.Column="2"
+                                <StackPanel Grid.Row="1"
+                                            Grid.Column="2"
                                             Orientation="Horizontal"
                                             VerticalAlignment="Center"
                                             MinWidth="92"
@@ -842,10 +874,12 @@
                                                FontSize="13"
                                                Foreground="#555555" />
                                 </StackPanel>
-                                <StackPanel Grid.Column="3"
+                                <StackPanel Grid.Row="0"
+                                            Grid.ColumnSpan="5"
                                             Orientation="Horizontal"
                                             VerticalAlignment="Center"
-                                            Margin="8,0,0,0">
+                                            HorizontalAlignment="Left"
+                                            Margin="0,8,0,6">
                                     <Button x:Name="LoadSubtitleButton"
                                             Content="字幕"
                                             Width="54" Height="34"
@@ -879,7 +913,9 @@
                                               SelectionChanged="SubtitleLayoutCombo_SelectionChanged" />
                                 </StackPanel>
                                 <Button x:Name="FullscreenButton"
+                                        Grid.Row="1"
                                         Grid.Column="4"
+                                        VerticalAlignment="Center"
                                         Content="全屏"
                                         Width="58" Height="34"
                                         FontSize="14"
@@ -1048,28 +1084,29 @@
                                 <StackPanel Orientation="Horizontal"
                                             HorizontalAlignment="Right"
                                             VerticalAlignment="Center">
-                                    <ComboBox x:Name="MtnMotionCombo"
-                                              Width="130" Height="30"
-                                              FontSize="12"
-                                              DisplayMemberPath="DisplayName"
-                                              Style="{StaticResource FlatComboBox}" />
-                                    <Button x:Name="MotionSeriesButton"
-                                            Content="差分"
+                                     <ComboBox x:Name="MtnMotionCombo"
+                                               Width="130" Height="30"
+                                               FontSize="12"
+                                               DisplayMemberPath="DisplayName"
+                                               Style="{StaticResource FlatComboBox}"
+                                               SelectionChanged="MtnMotionCombo_SelectionChanged" />
+                                     <Button x:Name="MotionSeriesButton"
+                                             Content="差分"
                                             Width="58" Height="30"
                                             FontSize="14"
                                             BorderThickness="1.25"
                                             Margin="8,0,0,0"
                                             Style="{StaticResource FlatButton}"
-                                            Visibility="Collapsed"
-                                            Click="MotionSeriesButton_Click" />
-                                    <Button x:Name="MotionPlayButton"
-                                            Content="动画"
-                                            Width="58" Height="30"
+                                             Visibility="Collapsed"
+                                             Click="MotionSeriesButton_Click" />
+                                     <Button x:Name="MotionPlayButton"
+                                             Content="动画渲染"
+                                             Width="88" Height="30"
                                             FontSize="14"
-                                            BorderThickness="1.25"
-                                            Margin="8,0,0,0"
-                                            Style="{StaticResource FlatButton}"
-                                            Click="MotionPlayButton_Click" />
+                                             BorderThickness="1.25"
+                                             Margin="8,0,0,0"
+                                             Style="{StaticResource FlatButton}"
+                                             Click="MotionPlayButton_Click" />
                                     <Button x:Name="PlayMtnButton"
                                             Content="图片"
                                             Width="58" Height="30"
